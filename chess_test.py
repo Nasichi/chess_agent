@@ -11,24 +11,11 @@ from stable_baselines3.common.env_checker import check_env
 import tkinter
 
 from Chessboard import Chessboard
-from garbage_copypaste import DQN
+from model_training import DQN
+import model
 
 
-def call_policy(policy, state, done):
-    valid_mask = state["action_mask"]
-    obs = torch.from_numpy(state["observation"]).float()
-    obs = obs.flatten()
-    policy_output = policy(obs)
-    # TODO what does .detach() do?
-    policy_output_valid = policy_output.detach().numpy() * valid_mask
 
-    if sum(policy_output_valid) == 0:
-        print("Warning, agent is clueless, taking random action")
-        action = sample_valid_random_action(state, done)
-    else:
-        action = policy_output_valid.argmax().item()
-
-    return action
 
 
 def sample_valid_random_action(observation:np.array, done:bool) -> int:
@@ -56,9 +43,11 @@ if __name__ == "__main__":
     gui = Chessboard(root)
     gui.pack(side="top", fill="both", expand="true", padx=10, pady=10)
     
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
     n_actions = 4672
     n_observation = 7104
-    policy = DQN(n_observation, n_actions)
+    policy = DQN(n_observation, n_actions, device)
     policy.load_state_dict(torch.load("policy.pth"))
     policy.eval()
 
@@ -78,12 +67,13 @@ if __name__ == "__main__":
         # action = policy(observation, agent)
         # action = env.action_space(agent).sample()
         # action = sample_valid_random_action(observation=observation, done=done)
-        action = call_policy(policy, observation, done)
+        action = model.call_policy(policy, observation, done)
         env.step(action)
         board = env.render(mode="ansi")
         chessboard_list.append(board)
         gui.update_pieces(board)
         gui.update()
-        time.sleep(0.5)
+        time.sleep(1)
 
-    # root.mainloop()
+    print("Done")
+    root.mainloop()
