@@ -38,11 +38,11 @@ class ChessEnv(gym.Env):
         # Define the reward signal based on the outcome of the game
         result = self.board.result()
         if result == "1-0":
-        return 1
+            return 1
         elif result == "0-1":
-        return -1
+            return -1
         else:
-        return 0
+            return 0
 
     # TODO use this idea to adjust reward based on pieces captured
     # def _get_reward2(self):
@@ -58,3 +58,43 @@ class ChessEnv(gym.Env):
     #     else:
     #         # Return 0 if no pieces were captured or lost in the current turn
     #         return 0
+
+
+
+def fen_to_alphazero(fen: str) -> np.ndarray:
+    board = chess.Board(fen)
+
+    def map_piece(piece: chess.Piece) -> int:
+        if piece is None:
+            return 0
+        color_offset = 0 if piece.color == chess.WHITE else 6
+        piece_type_offset = {
+            chess.PAWN: 1,
+            chess.KNIGHT: 2,
+            chess.BISHOP: 3,
+            chess.ROOK: 4,
+            chess.QUEEN: 5,
+            chess.KING: 6
+        }[piece.piece_type]
+        return color_offset + piece_type_offset
+
+    def map_square(square: chess.Square) -> int:
+        file = square % 8
+        rank = square // 8
+        return 8 * rank + file
+
+    channels = np.zeros((8, 8, 19), dtype=np.float32)
+    for square in chess.SQUARES:
+        piece = board.piece_at(square)
+        if piece is not None:
+            channels[map_square(square) // 8, map_square(square) % 8, map_piece(piece)] = 1.0
+
+    # TODO channels here probably wrong, some channels missing
+    channels[:, :, 7] = (board.turn * 2) - 1  # side to move (0 for white, 1 for black)
+    channels[:, :, 8] = (board.castling_rights & chess.BB_H1) != 0  # white can castle kingside
+    channels[:, :, 9] = (board.castling_rights & chess.BB_A1) != 0  # white can castle queenside
+    channels[:, :, 10] = (board.castling_rights & chess.BB_H8) != 0  # black can castle kingside
+    channels[:, :, 11] = (board.castling_rights & chess.BB_A8) != 0  # black can castle queenside
+    if board.ep_square:
+        channels[map_square(board.ep_square) // 8, map_square(board.ep_square) % 8, 12] = 1.0
+    return channels
